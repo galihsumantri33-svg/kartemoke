@@ -1,0 +1,70 @@
+name: Kartemoke Check
+
+"on":
+  workflow_dispatch:
+    inputs:
+      nama:
+        description: "Nama yang disapa di laporan"
+        required: false
+        default: "Galih"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "README.md"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Cek repo kartemoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Info runner dan repo
+        env:
+          NAMA: ${{ inputs.nama || 'Galih' }}
+        run: |
+          echo "Halo $NAMA, GitHub Actions kartemoke jalan."
+          echo "Repo   : $GITHUB_REPOSITORY"
+          echo "Branch : $GITHUB_REF_NAME"
+          echo "Commit : $GITHUB_SHA"
+          echo "Event  : $GITHUB_EVENT_NAME"
+          python3 --version
+          ffmpeg -version | head -1 || echo "ffmpeg tidak terpasang di runner"
+
+      - name: Verifikasi isi repo
+        run: |
+          test -f README.md
+          echo "Isi repo:"
+          find . -path ./.git -prune -o -type f -print | sort
+
+      - name: Buat laporan
+        env:
+          NAMA: ${{ inputs.nama || 'Galih' }}
+        run: |
+          mkdir -p laporan
+          {
+            echo "# Laporan Kartemoke Check"
+            echo ""
+            echo "- Halo: $NAMA"
+            echo "- Repo: $GITHUB_REPOSITORY"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Event: $GITHUB_EVENT_NAME"
+            echo "- Run: $GITHUB_RUN_ID"
+            echo ""
+            echo "## File di repo"
+            find . -path ./.git -prune -o -type f -print | sort | sed 's/^/- /'
+          } > laporan/laporan-kartemoke-check.md
+          cat laporan/laporan-kartemoke-check.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload laporan sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan-kartemoke-check
+          path: laporan/laporan-kartemoke-check.md
