@@ -1,0 +1,58 @@
+name: Render Episode
+
+"on":
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: "Folder paket episode, contoh episodes/blok-ceria-ep01-v2"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render episode kartem
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout branch render
+        uses: actions/checkout@v4
+
+      - name: Info runner
+        run: |
+          nproc
+          free -h | head -2
+          python3 --version
+          ffmpeg -version | head -1 || echo "ffmpeg belum ada"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-pillow-numpy-${{ runner.os }}
+
+      - name: Install dependensi render
+        run: |
+          python3 -m pip install --quiet pillow numpy
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: Render episode
+        env:
+          EPISODE_DIR: ${{ inputs.episode }}
+        run: |
+          test -f "$EPISODE_DIR/render.py"
+          time python3 "$EPISODE_DIR/render.py"
+          mkdir -p hasil
+          find "$EPISODE_DIR" -name '*.mp4' -exec cp -v {} hasil/ \;
+          ls -lh hasil/
+          for f in hasil/*.mp4; do ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$f"; done
+
+      - name: Upload MP4 hasil render
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-render-${{ github.run_id }}
+          path: hasil/*.mp4
+          retention-days: 1
+          if-no-files-found: error
