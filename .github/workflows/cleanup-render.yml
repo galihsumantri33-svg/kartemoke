@@ -1,0 +1,53 @@
+name: Cleanup Render Branches
+
+# Paket render episode dipush ke branch render/* di repo public ini hanya
+# untuk render di Actions. Branch yang umurnya lebih dari 24 jam dihapus
+# otomatis oleh workflow ini (cek tiap jam), supaya aset tidak lama terekspos.
+
+"on":
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      max_age_hours:
+        description: "Hapus branch render/* lebih tua dari jam ini"
+        required: false
+        default: "24"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    name: Hapus branch render kedaluwarsa
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hapus branch render/* lebih dari 24 jam
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE_HOURS: ${{ inputs.max_age_hours || '24' }}
+        run: |
+          set -euo pipefail
+          now=$(date +%s)
+          cutoff=$((now - MAX_AGE_HOURS * 3600))
+          echo "Cutoff epoch: $cutoff (lebih tua dari ${MAX_AGE_HOURS} jam dihapus)"
+          branches=$(gh api "repos/${GITHUB_REPOSITORY}/branches?per_page=100" --jq '.[].name' | grep '^render/' || true)
+          if [ -z "$branches" ]; then
+            echo "Tidak ada branch render/*."
+            exit 0
+          fi
+          for branch in $branches; do
+            sha=$(gh api "repos/${GITHUB_REPOSITORY}/branches/${branch}" --jq '.commit.sha')
+            date_iso=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}" --jq '.commit.committer.date')
+            ts=$(date -d "$date_iso" +%s)
+            age_h=$(( (now - ts) / 3600 ))
+            echo "Branch $branch umur ${age_h} jam (commit $date_iso)"
+            if [ "$ts" -lt "$cutoff" ]; then
+              echo "Menghapus $branch ..."
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}"
+              echo "Terhapus: $branch"
+            else
+              echo "Masih muda, dipertahankan: $branch"
+            fi
+          done
