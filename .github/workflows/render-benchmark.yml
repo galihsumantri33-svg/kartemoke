@@ -1,0 +1,47 @@
+name: Render Benchmark
+
+"on":
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Durasi video benchmark (detik)"
+        required: false
+        default: "15"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Benchmark render 1080x1920
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Info runner
+        run: |
+          nproc
+          free -h | head -2
+          python3 --version
+          ffmpeg -version | head -1 || echo "ffmpeg belum ada"
+
+      - name: Install dependensi render
+        run: |
+          python3 -m pip install --quiet pillow numpy
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: Render benchmark
+        env:
+          SECONDS_INPUT: ${{ inputs.seconds }}
+        run: |
+          mkdir -p hasil
+          time python3 scripts/benchmark_render.py "$SECONDS_INPUT" hasil/benchmark-actions.mp4
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 hasil/benchmark-actions.mp4
+
+      - name: Upload hasil benchmark
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-render
+          path: hasil/benchmark-actions.mp4
